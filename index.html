@@ -53,6 +53,11 @@ input,select,textarea{border:1px solid var(--line);background:var(--sf);border-r
 .tw{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--sf);box-shadow:var(--sh)}
 table{width:100%;border-collapse:collapse;min-width:900px}
 th{text-align:left;font-size:12px;color:var(--mute);padding:12px 14px;background:var(--sf2);border-bottom:1px solid var(--line)}
+th.r{text-align:right}
+th .sb{border:0;background:none;padding:0;margin:0;cursor:pointer;font:inherit;font-weight:700;color:inherit;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;border-radius:6px}
+th .sb:hover{color:var(--ink)}
+th .sb .ar{font-size:10px;opacity:.4;width:10px;text-align:center}
+th .sb.on{color:var(--ac)}th .sb.on .ar{opacity:1}
 td{padding:12px 14px;border-top:1px solid var(--line);vertical-align:top}
 tr:hover td{background:var(--sf2)}.r{text-align:right}td.empty{text-align:center;color:var(--mute);padding:40px}
 .use{height:6px;border-radius:6px;background:var(--grb);margin-bottom:4px;min-width:90px}.use i{display:block;height:100%;border-radius:6px;background:var(--ac)}.use.over i{background:var(--er)}
@@ -101,10 +106,21 @@ dialog form{padding:24px}.fg{display:grid;grid-template-columns:1fr 1fr;gap:12px
   </section>
 
   <section class="view" id="vl">
-    <h1>Licencias</h1><p class="lead">Busca, filtra y administra cada licencia.</p>
+    <h1>Licencias</h1><p class="lead">Busca, filtra y administra cada licencia. Haz clic en el encabezado de cualquier columna para ordenar (clic otra vez para invertir, y una tercera para quitar el orden).</p>
     <div class="fb" id="tf"></div>
     <div class="tw"><table>
-      <thead><tr><th>Software</th><th>Versión</th><th>Tipo</th><th>Notas</th><th>Proveedor</th><th>Uso</th><th class="r">Costo total (USD)</th><th>Vencimiento</th><th>Estado</th><th></th></tr></thead>
+      <thead><tr>
+        <th data-k="software" aria-sort="none"><button type="button" class="sb" data-s="software">Software<span class="ar">↕</span></button></th>
+        <th data-k="version" aria-sort="none"><button type="button" class="sb" data-s="version">Versión<span class="ar">↕</span></button></th>
+        <th data-k="tipo" aria-sort="none"><button type="button" class="sb" data-s="tipo">Tipo<span class="ar">↕</span></button></th>
+        <th data-k="notas" aria-sort="none"><button type="button" class="sb" data-s="notas">Notas<span class="ar">↕</span></button></th>
+        <th data-k="proveedor" aria-sort="none"><button type="button" class="sb" data-s="proveedor">Proveedor<span class="ar">↕</span></button></th>
+        <th data-k="uso" aria-sort="none"><button type="button" class="sb" data-s="uso">Uso<span class="ar">↕</span></button></th>
+        <th class="r" data-k="total" aria-sort="none"><button type="button" class="sb" data-s="total">Costo total (USD)<span class="ar">↕</span></button></th>
+        <th data-k="vence" aria-sort="none"><button type="button" class="sb" data-s="vence">Vencimiento<span class="ar">↕</span></button></th>
+        <th data-k="estado" aria-sort="none"><button type="button" class="sb" data-s="estado">Estado<span class="ar">↕</span></button></th>
+        <th></th>
+      </tr></thead>
       <tbody id="tb"></tbody></table></div>
     <div class="foot" id="tc"></div>
   </section>
@@ -219,6 +235,30 @@ function fillSel(){[['proveedor','Todos'],['depto','Todos']].forEach(([k,t])=>$$
  s.innerHTML=`<option value="">${s.closest('dialog')?'Selecciona…':t}</option>`+(k==='depto'?optsD():uniq(k)).map(x=>`<option>${esc(x)}</option>`).join('');s.value=v}));
  $('#lp').innerHTML=uniq('proveedor').map(x=>`<option value="${esc(x)}">`).join('');}
 
+/* ---------- Ordenamiento por columna (tabla de Licencias) ---------- */
+const SORT={k:null,d:1};
+const ESO={'Vencida':0,'Por vencer':1,'Vigente':2,'Sin vencimiento':3};
+const tx=(a,b)=>String(a||'').localeCompare(String(b||''),'es',{numeric:true,sensitivity:'base'});
+const usoP=l=>l.cantidad?l.enUso/l.cantidad:0;
+const SK={
+ software:(a,b)=>tx(a.software,b.software),
+ version:(a,b)=>tx(a.version,b.version),
+ tipo:(a,b)=>tx(a.tipo,b.tipo),
+ notas:(a,b)=>tx(a.notas,b.notas),
+ proveedor:(a,b)=>tx(a.proveedor,b.proveedor),
+ uso:(a,b)=>(usoP(a)-usoP(b))||(a.enUso-b.enUso),
+ total:(a,b)=>tot(a)-tot(b),
+ estado:(a,b)=>ESO[estado(a)]-ESO[estado(b)]
+};
+function sortRows(L){
+ if(!SORT.k)return L;const k=SORT.k,d=SORT.d;
+ if(k==='vence')return [...L].sort((a,b)=>{const A=a.vence,B=b.vence;if(!A&&!B)return 0;if(!A)return 1;if(!B)return -1;return(A<B?-1:A>B?1:0)*d});
+ return [...L].sort((a,b)=>SK[k](a,b)*d)}
+function marcarOrden(){
+ $$('#vl th[data-k]').forEach(th=>{const on=SORT.k===th.dataset.k,b=$('.sb',th);
+  th.setAttribute('aria-sort',on?(SORT.d>0?'ascending':'descending'):'none');
+  b.classList.toggle('on',on);$('.ar',b).textContent=on?(SORT.d>0?'▲':'▼'):'↕'})}
+
 /* ---------- Render ---------- */
 function render(){dash();tabla();conteo()}
 function dash(){const L=DATA,n=x=>L.filter(l=>{const d=dias(l);return d!==null&&d>=0&&d<=x}).length;
@@ -237,14 +277,15 @@ function dash(){const L=DATA,n=x=>L.filter(l=>{const d=dias(l);return d!==null&&
  $('#ut').innerHTML=so.map(l=>`<div class="it"><div><b>${esc(l.software)}</b><small>${l.enUso} en uso de ${l.cantidad}: faltan licencias</small></div><span class="chip er">Sobreuso</span></div>`).join('')
   +su.map(l=>`<div class="it"><div><b>${esc(l.software)}</b><small>${l.enUso} de ${l.cantidad} en uso · ${money((l.cantidad-l.enUso)*l.costo)} sin aprovechar</small></div><span class="chip wn">Subutilizada</span></div>`).join('')||'';
  if(!so.length&&!su.length)$('#ut').innerHTML='<small>Sin alertas de uso.</small>'}
-function tabla(){const L=filtrar(vals($('#tf')));
+function tabla(){const L=sortRows(filtrar(vals($('#tf'))));
  $('#tb').innerHTML=L.map(l=>{const e=estado(l),d=dias(l),p=l.cantidad?Math.min(100,Math.round(l.enUso/l.cantidad*100)):0;
   return`<tr><td><b>${esc(l.software)}</b><small>${esc(l.descripcion)}</small></td><td>${esc(l.version)}</td><td>${esc(l.tipo)}</td><td>${esc(l.notas)}</td><td>${esc(l.proveedor)}<small>${esc(l.depto)}</small></td>
   <td><div class="use ${l.enUso>l.cantidad?'over':''}"><i style="width:${p}%"></i></div><small>${l.enUso}/${l.cantidad} en uso</small></td>
   <td class="r">${money(tot(l))}<small>${money(l.costo)} c/u</small></td><td>${fd(l.vence)}<small>${d===null?'':d<0?'hace '+(-d)+' d':'en '+d+' d'}</small></td>
   <td><span class="chip ${CL[e]}">${e}</span></td><td class="act"><button data-e="${l.id}" title="Editar" aria-label="Editar">✎</button><button data-x="${l.id}" title="Eliminar" aria-label="Eliminar">🗑</button></td></tr>`}).join('')
   ||'<tr><td colspan="10" class="empty">Sin resultados. Ajusta los filtros o agrega una licencia.</td></tr>';
- $('#tc').textContent=`${L.length} de ${DATA.length} licencias · ${money(L.reduce((s,l)=>s+tot(l),0))}`}
+ $('#tc').textContent=`${L.length} de ${DATA.length} licencias · ${money(L.reduce((s,l)=>s+tot(l),0))}`;
+ marcarOrden()}
 function conteo(){const L=filtrar(vals($('#rf')));$('#rn').textContent=`${L.length} licencias coinciden con los filtros · costo total ${money(L.reduce((s,l)=>s+tot(l),0))}`}
 
 /* ---------- Reportes ---------- */
@@ -288,7 +329,12 @@ function csv(){const L=filtrar(vals($('#rf'))),cols=selCols();if(!L.length||!col
 mkF($('#tf'),false);mkF($('#rf'),true);
 $('[name=tipo]',$('#dl')).innerHTML=TIPOS.map(t=>`<option>${t}</option>`).join('');
 $$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x===b));$$('.view').forEach(v=>v.classList.toggle('on',v.id===b.dataset.v))});
-$('#tf').addEventListener('input',tabla);$('#rf').addEventListener('input',conteo);
+$('#tf').addEventListener('input',e=>{if(e.target.name==='orden')SORT.k=null;tabla()});
+$('#rf').addEventListener('input',conteo);
+/* clic en encabezado: ascendente → descendente → sin orden */
+$('#vl thead').addEventListener('click',e=>{const b=e.target.closest('.sb');if(!b)return;const k=b.dataset.s;
+ if(SORT.k!==k){SORT.k=k;SORT.d=1}else if(SORT.d===1)SORT.d=-1;else{SORT.k=null;SORT.d=1}
+ tabla()});
 $$('[data-p]').forEach(b=>b.onclick=()=>{const f=$('#rf'),s=n=>f.querySelector(`[name=${n}]`),p=b.dataset.p;
  s('vDesde').value='';s('vHasta').value='';if(p==='-1')s('vHasta').value=add(-1);else if(p!=='x'){s('vDesde').value=add(0);s('vHasta').value=add(+p)}
  if(p==='x'){$$('[name]',f).forEach(i=>{if(i.name!=='orden')i.value=''})}conteo()});
@@ -317,3 +363,4 @@ load();
 </script>
 </body>
 </html>
+
